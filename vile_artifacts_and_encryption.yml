@@ -1,0 +1,60 @@
+title: VileRansomware Artifact and Ransom Note Creation
+id: 8a1f2c40-0c2e-4d11-9b6a-vile00000003
+status: experimental
+description: |
+    Detects creation of VileRansomware on-host artifacts: the VILE_README.txt
+    ransom note, vile_deadlines.json (AppData\Roaming), and vile_user_files.zip
+    (TEMP, double-extortion staging archive).
+references:
+    - https://github.com/yankywilson/vile-ransomware-cti
+author: Yanky Wilson
+date: 2026-06-09
+tags:
+    - attack.impact
+    - attack.t1486
+    - attack.exfiltration
+    - attack.t1560.001
+    - vile.ransomware
+logsource:
+    category: file_event
+    product: windows
+detection:
+    note:
+        TargetFilename|endswith: '\VILE_README.txt'
+    deadlines:
+        TargetFilename|endswith: '\vile_deadlines.json'
+    zip_stage:
+        TargetFilename|endswith: '\vile_user_files.zip'
+    icon:
+        TargetFilename|endswith: '\vile_icon.ico'
+    condition: 1 of them
+falsepositives:
+    - None expected; all filenames are family-specific.
+level: high
+---
+title: VileRansomware Mass File Encryption (.vile rename burst)
+id: 8a1f2c40-0c2e-4d11-9b6a-vile00000004
+status: experimental
+description: |
+    Detects a burst of file creations with the .vile extension under a user
+    profile, indicating active encryption. Tune the count/timeframe to your
+    environment's normal file-write baseline.
+references:
+    - https://github.com/yankywilson/vile-ransomware-cti
+author: Yanky Wilson
+date: 2026-06-09
+tags:
+    - attack.impact
+    - attack.t1486
+    - vile.ransomware
+logsource:
+    category: file_event
+    product: windows
+detection:
+    selection:
+        TargetFilename|endswith: '.vile'
+    timeframe: 1m
+    condition: selection | count() by Image > 50
+falsepositives:
+    - Security tooling restoring/handling quarantined .vile samples.
+level: critical

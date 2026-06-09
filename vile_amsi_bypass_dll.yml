@@ -1,0 +1,31 @@
+title: VileRansomware AMSI Bypass DLL Dropped to TEMP
+id: 8a1f2c40-0c2e-4d11-9b6a-vile00000002
+status: experimental
+description: |
+    Detects VileRansomware dropping JSAMSIProvider32.dll / JSAMSIProvider64.dll
+    into the user TEMP directory, used to neuter AMSI prior to execution of
+    in-memory components and credential theft.
+references:
+    - https://github.com/yankywilson/vile-ransomware-cti
+author: Yanky Wilson
+date: 2026-06-09
+tags:
+    - attack.defense_evasion
+    - attack.t1562.001
+    - vile.ransomware
+logsource:
+    category: file_event
+    product: windows
+detection:
+    selection:
+        TargetFilename|endswith:
+            - '\JSAMSIProvider32.dll'
+            - '\JSAMSIProvider64.dll'
+    selection_path:
+        TargetFilename|contains:
+            - '\AppData\Local\Temp\'
+            - '\Windows\Temp\'
+    condition: selection and selection_path
+falsepositives:
+    - None expected; filename is distinctive.
+level: high

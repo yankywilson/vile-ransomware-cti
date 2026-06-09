@@ -1,0 +1,64 @@
+# VileRansomware — Suricata/Snort network detection
+# github.com/yankywilson/vile-ransomware-cti  |  2026-06-09
+#
+# IMPORTANT — read before deploying:
+# Vile exfiltrates over HTTPS to a Discord webhook. Without TLS inspection,
+# only the SNI and TLS fingerprint are visible. Rules are tiered by fidelity.
+# Use SID range 9100000–9100099 (adjust to your local policy).
+
+# ---------------------------------------------------------------------------
+# TIER 1 — HIGH FIDELITY (requires TLS interception / proxy decrypt)
+# Matches the exfil POST body to the operator's Discord webhook.
+# ---------------------------------------------------------------------------
+
+alert http $HOME_NET any -> $EXTERNAL_NET any ( \
+    msg:"VILE RANSOMWARE Exfil POST to Discord webhook (content marker)"; \
+    flow:established,to_server; \
+    http.method; content:"POST"; \
+    http.host; content:"discord.com"; \
+    http.request_body; content:"vile RANSOMWARE - NEW VICTIM"; \
+    http.request_body; content:"Encryption Key"; distance:0; \
+    classtype:trojan-activity; \
+    reference:url,github.com/yankywilson/vile-ransomware-cti; \
+    sid:9100001; rev:1; )
+
+alert http $HOME_NET any -> $EXTERNAL_NET any ( \
+    msg:"VILE RANSOMWARE Exfil to known operator webhook ID 1498143909962846239"; \
+    flow:established,to_server; \
+    http.method; content:"POST"; \
+    http.uri; content:"/api/webhooks/1498143909962846239/"; \
+    classtype:trojan-activity; \
+    reference:url,github.com/yankywilson/vile-ransomware-cti; \
+    sid:9100002; rev:1; )
+
+# ---------------------------------------------------------------------------
+# TIER 2 — MEDIUM FIDELITY (JA3 client fingerprint; requires ja3 enabled)
+# NOTE: this JA3 is the GENERIC Go 1.24+ TLS client stack. It will match many
+# legitimate Go applications. Use only as a weak signal, correlate with host
+# telemetry. Do NOT alert/block on this alone.
+# ---------------------------------------------------------------------------
+
+alert tls $HOME_NET any -> $EXTERNAL_NET any ( \
+    msg:"VILE RANSOMWARE possible - Go 1.24+ JA3 to Discord (LOW CONFIDENCE, correlate)"; \
+    flow:established,to_server; \
+    ja3.hash; content:"03117a8ed39ef02427ebbc39f121275c"; \
+    tls.sni; content:"discord.com"; \
+    classtype:trojan-activity; \
+    reference:url,github.com/yankywilson/vile-ransomware-cti; \
+    sid:9100003; rev:1; )
+
+# ---------------------------------------------------------------------------
+# TIER 3 — INFORMATIONAL (SNI only; very noisy on its own)
+# Cosmetic asset pull from Dropbox during ransom-wallpaper staging.
+# For hunting/enrichment context, not standalone alerting.
+# ---------------------------------------------------------------------------
+
+# alert tls $HOME_NET any -> $EXTERNAL_NET any ( \
+#     msg:"VILE RANSOMWARE possible - Dropbox cosmetic asset fetch (vilewall.png/vileicon.ico)"; \
+#     flow:established,to_server; \
+#     tls.sni; content:"dropbox"; \
+#     classtype:misc-activity; \
+#     sid:9100004; rev:1; )
+#
+# Detection guidance for Tier 3: pair Dropbox/GoFile egress with the host-side
+# creation of vile_user_files.zip (%TEMP%) and .vile mass-rename events.

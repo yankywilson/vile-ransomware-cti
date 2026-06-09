@@ -1,0 +1,30 @@
+title: VileRansomware Startup Persistence via vile_Decryptor LNK
+id: 8a1f2c40-0c2e-4d11-9b6a-vile00000001
+status: experimental
+description: |
+    Detects VileRansomware establishing persistence by dropping a
+    "vile_Decryptor" shortcut into the user Startup folder. The LNK is a lure
+    that simply re-launches the encryptor (generating a new key and destroying
+    the prior one) rather than decrypting files.
+references:
+    - https://github.com/yankywilson/vile-ransomware-cti
+author: Yanky Wilson
+date: 2026-06-09
+tags:
+    - attack.persistence
+    - attack.t1547.001
+    - vile.ransomware
+logsource:
+    category: file_event
+    product: windows
+detection:
+    selection:
+        TargetFilename|contains:
+            - '\Start Menu\Programs\Startup\vile_Decryptor'
+            - '\Startup\vile_Decryptor'
+    selection_ext:
+        TargetFilename|endswith: '.lnk'
+    condition: selection and selection_ext
+falsepositives:
+    - None expected; "vile_Decryptor" in a Startup path is highly specific.
+level: high

@@ -1,0 +1,57 @@
+// VileRansomware — KQL detections for Microsoft Defender XDR / Sentinel
+// github.com/yankywilson/vile-ransomware-cti | 2026-06-09
+// Tables: DeviceFileEvents, DeviceNetworkEvents, DeviceProcessEvents
+
+// ===========================================================================
+// 1. Startup-folder persistence (vile_Decryptor.lnk)
+// ===========================================================================
+DeviceFileEvents
+| where FolderPath has @"\Start Menu\Programs\Startup\"
+| where FileName startswith "vile_Decryptor" and FileName endswith ".lnk"
+| project Timestamp, DeviceName, InitiatingProcessFileName, FolderPath, FileName
+
+// ===========================================================================
+// 2. AMSI bypass DLL drop to TEMP
+// ===========================================================================
+DeviceFileEvents
+| where FileName in~ ("JSAMSIProvider32.dll", "JSAMSIProvider64.dll")
+| where FolderPath has_any (@"\AppData\Local\Temp\", @"\Windows\Temp\")
+| project Timestamp, DeviceName, InitiatingProcessFileName, FolderPath, FileName
+
+// ===========================================================================
+// 3. Family artifacts (note, deadlines json, staging zip)
+// ===========================================================================
+DeviceFileEvents
+| where FileName in~ ("VILE_README.txt", "vile_deadlines.json",
+                      "vile_user_files.zip", "vile_icon.ico")
+| project Timestamp, DeviceName, InitiatingProcessFileName, FolderPath, FileName
+
+// ===========================================================================
+// 4. Mass .vile encryption burst (>50 .vile files in 5 min per process)
+// ===========================================================================
+DeviceFileEvents
+| where FileName endswith ".vile"
+| summarize VileCount = count(), Sample = make_set(FileName, 5)
+    by InitiatingProcessId, InitiatingProcessFileName, DeviceName,
+       bin(Timestamp, 5m)
+| where VileCount > 50
+| project Timestamp, DeviceName, InitiatingProcessFileName, VileCount, Sample
+
+// ===========================================================================
+// 5. Discord webhook egress to the known operator endpoint
+//    (URL visibility depends on network telemetry / proxy enrichment)
+// ===========================================================================
+DeviceNetworkEvents
+| where RemoteUrl has "discord.com/api/webhooks/1498143909962846239"
+   or RemoteUrl has "/api/webhooks/1498143909962846239/"
+| project Timestamp, DeviceName, InitiatingProcessFileName, RemoteUrl, RemoteIP
+
+// ===========================================================================
+// 6. Browser credential-store access by a non-browser process
+//    (Vile reads Firefox key4.db/logins.json, Chrome trusted_vault.pb)
+// ===========================================================================
+DeviceFileEvents
+| where ActionType == "FileAccessed" or ActionType == "FileModified"
+| where FileName in~ ("key4.db", "logins.json", "trusted_vault.pb")
+| where InitiatingProcessFileName !in~ ("firefox.exe", "chrome.exe", "msedge.exe")
+| project Timestamp, DeviceName, InitiatingProcessFileName, FolderPath, FileName
